@@ -61,14 +61,40 @@ const n = names.length;
 
 let out = names.map((s) => (NEEDS.test(s) ? squote(s) : s)).join(',') + '\n';
 
-const cells: string[] = new Array(n).fill('');
+// A row fills only a handful of the columns (most cells are empty), so write
+// the filled cells and the runs of commas between them rather than joining n
+// cells for every row: O(fields) per row instead of O(columns).
+const pos: number[] = [];
+const val: string[] = [];
 for (let r = 0; r < rows.length; r++) {
-  cells.fill('');
   const flat = rows[r];
-  for (let j = 0; j < flat.length; j += 2) {
-    cells[at.get(flat[j])!] = csvField(flat[j + 1]);
+  const k = flat.length >> 1;
+  pos.length = 0;
+  val.length = 0;
+  for (let j = 0; j < k; j++) {
+    pos.push(at.get(flat[j << 1])!);
+    val.push(csvField(flat[(j << 1) + 1]));
   }
-  out += cells.join(',') + '\n';
+  // Insertion sort by column index; k is small (about a dozen).
+  for (let a = 1; a < k; a++) {
+    const p = pos[a];
+    const v = val[a];
+    let b = a - 1;
+    while (b >= 0 && pos[b] > p) {
+      pos[b + 1] = pos[b];
+      val[b + 1] = val[b];
+      b--;
+    }
+    pos[b + 1] = p;
+    val[b + 1] = v;
+  }
+  if (k === 0) {
+    out += (n > 1 ? ','.repeat(n - 1) : '') + '\n';
+    continue;
+  }
+  out += ','.repeat(pos[0]) + val[0];
+  for (let a = 1; a < k; a++) out += ','.repeat(pos[a] - pos[a - 1]) + val[a];
+  out += ','.repeat(n - 1 - pos[k - 1]) + '\n';
 }
 
 writeFileSync(OUT + '/' + id + '.out', out);
